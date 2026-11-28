@@ -35,6 +35,17 @@ def _solve_pbkdf2_challenge(challenge: str, password: str) -> str:
     return f"{salt2}${hash2.hex()}"
 
 
+PERMISSION_DENIED_CODE = 3001
+
+
+def _is_permission_denied(body: str) -> bool:
+    try:
+        errors = json.loads(body).get("errors", [])
+    except (ValueError, AttributeError):
+        return False
+    return any(isinstance(err, dict) and err.get("code") == PERMISSION_DENIED_CODE for err in errors)
+
+
 class FritzSmartHomeApi:
     """Talks to the FRITZ!Box via login_sid.lua and /api/v0/smarthome."""
 
@@ -75,15 +86,17 @@ class FritzSmartHomeApi:
         headers = {"Authorization": f"AVM-SID {self._sid}"}
         try:
             async with self._session.request(method, url, json=payload, headers=headers, timeout=TIMEOUT) as resp:
-                if resp.status in (401, 403):
+                text = await resp.text()
+                # A stale SID still allows reads, but writes fail with HTTP 400 and
+                # error code 3001 "permission denied" instead of 401/403.
+                if resp.status in (401, 403) or (resp.status == 400 and _is_permission_denied(text)):
                     # SID expired or user lacks rights: log in again once
                     self._sid = None
                     if retry:
                         return await self._request(method, path, payload, retry=False)
-                    raise FritzAuthError(f"Access denied for {method} {path} (check user rights)")
+                    raise FritzAuthError(f"Access denied for {method} {path} (check user rights): {text}")
                 if resp.status >= 400:
-                    raise FritzConnectionError(f"{method} {path} failed: HTTP {resp.status} {await resp.text()}")
-                text = await resp.text()
+                    raise FritzConnectionError(f"{method} {path} failed: HTTP {resp.status} {text}")
         except (aiohttp.ClientError, TimeoutError) as err:
             raise FritzConnectionError(str(err)) from err
 

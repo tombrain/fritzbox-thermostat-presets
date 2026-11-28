@@ -3,7 +3,10 @@
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
 
 from custom_components.fritzbox_thermostat_presets.api import (
     FritzAuthError,
@@ -60,3 +63,46 @@ async def test_set_temperature_payload(hass: HomeAssistant, aioclient_mock: Aioh
     assert aioclient_mock.mock_calls[-1][2] == {
         "interfaces": {"thermostatInterface": {"comfortTemperature": {"mode": "temperature", "celsius": 21.5}}}
     }
+
+
+async def test_set_temperature_relogins_on_stale_sid(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A stale SID yields HTTP 400 / code 3001 on writes; re-login and retry once."""
+    sids = iter(["1111111111111111", "2222222222222222"])
+    aioclient_mock.get(LOGIN_URL, text=CHALLENGE_XML)
+
+    async def login_response(method, url, data):
+        return AiohttpClientMockResponse(method, url, text=f"<SessionInfo><SID>{next(sids)}</SID></SessionInfo>")
+
+    aioclient_mock.post(LOGIN_URL, side_effect=login_response)
+    put_url = "http://fritz.box/api/v0/smarthome/configuration/units/12345%200000001-1"
+
+    async def put_response(method, url, data):
+        sid = aioclient_mock.mock_calls[-1][3]["Authorization"]
+        if sid == "AVM-SID 1111111111111111":
+            return AiohttpClientMockResponse(
+                method, url, status=400, json={"errors": [{"message": "permission denied", "code": 3001}]}
+            )
+        return AiohttpClientMockResponse(method, url)
+
+    aioclient_mock.put(put_url, side_effect=put_response)
+
+    api = FritzSmartHomeApi(async_get_clientsession(hass), "fritz.box", "user", "1example!")
+    await api.set_temperature(UID, "comfortTemperature", 21.5)
+
+    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "AVM-SID 2222222222222222"
+
+
+async def test_set_temperature_permission_denied_after_relogin(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(LOGIN_URL, text=CHALLENGE_XML)
+    aioclient_mock.post(LOGIN_URL, text="<SessionInfo><SID>abcdef0123456789</SID></SessionInfo>")
+    aioclient_mock.put(
+        "http://fritz.box/api/v0/smarthome/configuration/units/12345%200000001-1",
+        status=400,
+        json={"errors": [{"message": "permission denied", "code": 3001}]},
+    )
+
+    api = FritzSmartHomeApi(async_get_clientsession(hass), "fritz.box", "user", "1example!")
+    with pytest.raises(FritzAuthError):
+        await api.set_temperature(UID, "comfortTemperature", 21.5)
