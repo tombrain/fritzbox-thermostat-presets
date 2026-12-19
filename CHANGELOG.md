@@ -5,6 +5,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-19
+
+### Changed
+
+- Remove the country restriction from `hacs.json` so the integration is shown in HACS for every country.
+
+## [0.1.4] - 2026-11-28
+
+### Fixed
+
+- Log in again when a stale session ID makes writes fail with error code 3001.
+
 ## [0.1.3] - 2026-11-09
 
 ### Changed
