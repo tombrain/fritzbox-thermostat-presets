@@ -5,6 +5,5 @@
   "filename": "fritzbox_thermostat_presets.zip",
   "hide_default_branch": true,
   "render_readme": true,
-  "country": ["de", "us"],
   "zip_release": true
 }
