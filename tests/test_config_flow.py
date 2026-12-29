@@ -2,10 +2,11 @@
 
 from unittest.mock import AsyncMock
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.selector import TextSelector, TextSelectorType
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -15,9 +16,17 @@ from custom_components.fritzbox_thermostat_presets.const import DOMAIN
 from .conftest import CONFIG
 
 
+def assert_password_is_masked(result: ConfigFlowResult) -> None:
+    """Check that the form declares the password as a password field."""
+    selector = result["data_schema"].schema[CONF_PASSWORD]
+    assert isinstance(selector, TextSelector)
+    assert selector.config["type"] == TextSelectorType.PASSWORD
+
+
 async def test_user_flow(hass: HomeAssistant, mock_api: AsyncMock) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
+    assert_password_is_masked(result)
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], CONFIG)
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -60,6 +69,7 @@ async def test_reauth(hass: HomeAssistant, mock_api: AsyncMock, config_entry: Mo
     config_entry.add_to_hass(hass)
     result = await config_entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
+    assert_password_is_masked(result)
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_USERNAME: "homeassistant", CONF_PASSWORD: "new-secret"}
