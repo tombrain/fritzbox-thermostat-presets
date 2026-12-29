@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-29
+
+### Fixed
+
+- Mark entities as unavailable when the FRITZ!Box stays unreachable for more than three consecutive polls, instead of showing outdated values indefinitely.
+- Stop logging a warning every minute during an outage.
+
 ## [0.1.6] - 2026-12-29
 
 ### Changed
