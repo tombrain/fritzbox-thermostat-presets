@@ -8,6 +8,8 @@ LOGGER = logging.getLogger(__package__)
 
 DEFAULT_HOST = "fritz.box"
 UPDATE_INTERVAL = timedelta(seconds=60)
+# Consecutive failed polls to bridge with the last known data
+MAX_TOLERATED_FAILURES = 3
 
 # Limits of the FRITZ! Smart Home REST API (helper_temperature schema)
 MIN_TEMPERATURE = 8.0
